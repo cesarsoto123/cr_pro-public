@@ -1,0 +1,10 @@
+{
+  "APP_ENV": "dev",
+  "SUPABASE_URL": "https://YOUR_DEV_PROJECT.supabase.co",
+  "SUPABASE_ANON_KEY": "YOUR_DEV_ANON_KEY",
+  "AUTH_REDIRECT_SCHEME": "crpro",
+  "AUTH_REDIRECT_URL": "crpro://auth-callback",
+  "GOOGLE_WEB_CLIENT_ID": "YOUR_WEB_CLIENT_ID.apps.googleusercontent.com",
+  "GOOGLE_IOS_CLIENT_ID": "YOUR_IOS_CLIENT_ID.apps.googleusercontent.com",
+  "GOOGLE_ANDROID_CLIENT_ID": "YOUR_ANDROID_CLIENT_ID.apps.googleusercontent.com"
+}
