@@ -7,7 +7,7 @@ Aplicación móvil Flutter para registrar, ejecutar y analizar rutinas de fuerza
 ## Funcionalidades
 
 - Autenticación con correo/contraseña y Google.
-- Catálogo de ejercicios base (20) y ejercicios personalizados.
+- Catálogo de ejercicios base (44) y ejercicios personalizados.
 - Rutinas/plantillas con series, repeticiones, RIR y descanso por serie.
 - Entrenamiento activo con tabla compacta, check por serie, temporizador de descanso, notificaciones y reordenamiento de ejercicios.
 - Historial, récords, tonelaje, progreso por ejercicio y comparación con la sesión anterior.

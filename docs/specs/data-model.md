@@ -24,6 +24,7 @@
 | `sql/0005_rpcs_core.sql` | Ghost data, guardado de plantilla y cierre |
 | `sql/0006_rpcs_admin.sql` | Asignación coach–cliente, roles y suspensión |
 | `sql/0007_seed.sql` | 20 ejercicios base |
+| `sql/0012_popular_exercises.sql` | 24 ejercicios populares adicionales |
 | `sql/0008_get_my_profile.sql` | Lectura del propio perfil para detectar cuentas suspendidas |
 
 Reglas:
@@ -174,9 +175,9 @@ get_my_profile() returns table (
 
 ## 6. Semilla
 
-20 ejercicios globales en `sql/0007_seed.sql`:
+44 ejercicios globales: 20 en `sql/0007_seed.sql` y 24 populares en `sql/0012_popular_exercises.sql`.
 
-Pecho (4), Hombros (3), Espalda (3), Bíceps (2), Tríceps (2), Cuádriceps (2), Isquiotibiales (1), Glúteos (1), Pantorrillas (1), Core (1).
+Pecho (6), Hombros (7), Espalda (8), Bíceps (3), Tríceps (2), Cuádriceps (4), Isquiotibiales (3), Glúteos (4), Pantorrillas (2), Core (5).
 
 ## 7. Resolución de hallazgos
 
@@ -255,6 +256,6 @@ select * from public.workout_sessions;
 1. Copiar `docs/specs/sql/*.sql` a `supabase/migrations/` conservando el orden.
 2. Ejecutar en Supabase dev con `supabase db push` o el SQL editor.
 3. Verificar RLS, políticas y funciones con las consultas de la sección 9.
-4. Cargar la semilla y comprobar los 20 ejercicios.
+4. Cargar la semilla y comprobar los 44 ejercicios.
 5. Ejecutar la prueba de humo de auth y la matriz de 3 roles.
 6. Registrar los resultados en el issue/PR de verificación correspondiente.

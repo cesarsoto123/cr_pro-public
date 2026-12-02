@@ -33,6 +33,7 @@ La fuente canónica del SQL es `docs/specs/sql/`. Si cambias el esquema, ejecuta
    | 9 | `20261120000009_fix_exercises_returning.sql` |
    | 10 | `20261128000010_redesign_core.sql` |
    | 11 | `20261129000011_progress.sql` |
+   | 12 | `20261202000012_popular_exercises.sql` |
 
 4. Ejecuta `verify/001_schema_checks.sql`, `verify/002_redesign_core.sql` y `verify/003_progress.sql`. El resumen debe mostrar `OK` en todas las filas.
 5. Configura Auth:
@@ -97,7 +98,7 @@ Al terminar deben cumplirse:
       `routine_templates_set_updated_at`, `on_auth_user_created`,
       `users_guard_privileges` y `coach_clients_validate`.
 - [ ] Vista `coach_client_overview`.
-- [ ] 20 ejercicios base activos.
+- [ ] 44 ejercicios base activos (20 base + 24 populares).
 - [ ] `anon` sin permisos sobre tablas de `public`.
 - [ ] `authenticated` solo con `SELECT` en `workout_sessions` y `workout_logs`.
 

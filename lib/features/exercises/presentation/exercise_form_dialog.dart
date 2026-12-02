@@ -33,10 +33,34 @@ Future<bool> showExerciseForm(
   return changed == true;
 }
 
+/// Opens the create form and returns the newly created exercise.
+///
+/// Used by the workout/template picker so the new private exercise can be
+/// added to the session immediately.
+Future<Exercise?> showExerciseCreator(
+  BuildContext context, {
+  String? initialName,
+}) async {
+  final result = await showDialog<Object?>(
+    context: context,
+    builder: (_) =>
+        ExerciseFormDialog(initialName: initialName, returnExercise: true),
+  );
+
+  return result is Exercise ? result : null;
+}
+
 class ExerciseFormDialog extends ConsumerStatefulWidget {
-  const ExerciseFormDialog({super.key, this.exercise});
+  const ExerciseFormDialog({
+    super.key,
+    this.exercise,
+    this.initialName,
+    this.returnExercise = false,
+  });
 
   final Exercise? exercise;
+  final String? initialName;
+  final bool returnExercise;
 
   @override
   ConsumerState<ExerciseFormDialog> createState() => _ExerciseFormDialogState();
@@ -53,7 +77,9 @@ class _ExerciseFormDialogState extends ConsumerState<ExerciseFormDialog> {
   @override
   void initState() {
     super.initState();
-    _nameController = TextEditingController(text: widget.exercise?.name ?? '');
+    _nameController = TextEditingController(
+      text: widget.exercise?.name ?? widget.initialName ?? '',
+    );
     _group = widget.exercise?.muscleGroup ?? MuscleGroup.pecho;
   }
 
@@ -93,8 +119,8 @@ class _ExerciseFormDialogState extends ConsumerState<ExerciseFormDialog> {
     setState(() => _isSaving = false);
 
     switch (result) {
-      case Ok<Exercise>():
-        Navigator.of(context).pop(true);
+      case Ok<Exercise>(value: final exercise):
+        Navigator.of(context).pop(widget.returnExercise ? exercise : true);
       case Failure<Exercise>(error: final error):
         setState(() => _error = error.message);
     }

@@ -148,9 +148,9 @@ checks as (
          (select count(*) from pg_policies where schemaname = 'public'),
          32
   union all
-  select 'Ejercicios base (20)',
+  select 'Ejercicios base (44)',
          (select count(*) from public.exercises where created_by is null),
-         20
+         44
   union all
   select 'Triggers esperados (6)',
          (select count(*) from pg_trigger t

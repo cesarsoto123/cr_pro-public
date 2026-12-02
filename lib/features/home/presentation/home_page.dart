@@ -22,6 +22,7 @@ import '../../auth/presentation/session_controller.dart';
 import '../../exercises/presentation/catalog_controller.dart';
 import '../../routines/presentation/template_list_controller.dart';
 import '../../workout/domain/workout_models.dart';
+import '../../workout/domain/workout_timer.dart';
 import '../../workout/presentation/workout_controller.dart';
 import '../../workout/presentation/workout_start.dart';
 import '../domain/home_insights.dart';
@@ -401,7 +402,7 @@ class _ResumeCardState extends ConsumerState<_ResumeCard> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${_clock(_elapsedSeconds)} · en curso',
+                  '${formatElapsedClock(_elapsedSeconds)} · en curso',
                   style: AppTypography.caption.copyWith(
                     color: AppColors.textSecondary,
                     fontFeatures: const [FontFeature.tabularFigures()],
@@ -675,18 +676,6 @@ class _Reveal extends StatelessWidget {
       child: child,
     );
   }
-}
-
-String _clock(int seconds) {
-  final hours = seconds ~/ 3600;
-  final minutes = (seconds % 3600) ~/ 60;
-  final remaining = seconds % 60;
-  final paddedMinutes = minutes.toString().padLeft(2, '0');
-  final paddedSeconds = remaining.toString().padLeft(2, '0');
-  if (hours > 0) {
-    return '$hours:$paddedMinutes:$paddedSeconds';
-  }
-  return '$paddedMinutes:$paddedSeconds';
 }
 
 String _ago(DateTime loadedAt) {

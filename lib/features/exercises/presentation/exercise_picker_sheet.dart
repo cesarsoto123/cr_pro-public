@@ -10,6 +10,7 @@ import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/app_skeleton.dart';
 import '../domain/exercise.dart';
 import 'catalog_controller.dart';
+import 'exercise_form_dialog.dart';
 
 class ExercisePickerSheet extends ConsumerStatefulWidget {
   const ExercisePickerSheet({super.key, this.excludedIds = const {}});
@@ -30,6 +31,27 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
   void dispose() {
     _searchController.dispose();
     super.dispose();
+  }
+
+  Future<void> _createExercise() async {
+    final created = await showExerciseCreator(
+      context,
+      initialName: _query.trim(),
+    );
+    if (created != null && mounted) {
+      Navigator.of(context).pop(created);
+    }
+  }
+
+  Widget _createButton({Key? key}) {
+    final query = _query.trim();
+    final label = query.isEmpty ? 'Crear ejercicio' : 'Crear "$query"';
+    return TextButton.icon(
+      key: key,
+      onPressed: _createExercise,
+      icon: const Icon(Icons.add_rounded, size: 20),
+      label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+    );
   }
 
   @override
@@ -80,6 +102,13 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
               onChanged: (value) => setState(() => _query = value),
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: _createButton(key: const Key('exercise_picker_create')),
+            ),
+          ),
           Expanded(
             child: catalogAsync.when(
               loading: () => ListView.separated(
@@ -121,10 +150,23 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
 
                 if (exercises.isEmpty) {
                   return Center(
-                    child: Text(
-                      'No hay ejercicios disponibles.',
-                      style: AppTypography.secondary.copyWith(
-                        color: AppColors.textSecondary,
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'No hay ejercicios disponibles.',
+                            textAlign: TextAlign.center,
+                            style: AppTypography.secondary.copyWith(
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          _createButton(
+                            key: const Key('exercise_picker_create_empty'),
+                          ),
+                        ],
                       ),
                     ),
                   );

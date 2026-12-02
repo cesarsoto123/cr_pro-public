@@ -23,6 +23,7 @@ $map = [ordered]@{
   '0009_fix_exercises_returning.sql'    = '20261120000009_fix_exercises_returning.sql'
   '0010_redesign_core.sql'              = '20261128000010_redesign_core.sql'
   '0011_progress.sql'                   = '20261129000011_progress.sql'
+  '0012_popular_exercises.sql'          = '20261202000012_popular_exercises.sql'
 }
 
 if (-not (Test-Path $source)) {

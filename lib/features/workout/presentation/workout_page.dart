@@ -596,7 +596,7 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
             ),
           ),
           Text(
-            formatClock(session.elapsedSecondsAt(nowMs)),
+            formatElapsedClock(session.elapsedSecondsAt(nowMs)),
             style: AppTypography.caption.copyWith(
               color: AppColors.textSecondary,
               fontFeatures: const [FontFeature.tabularFigures()],

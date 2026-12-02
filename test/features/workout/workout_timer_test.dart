@@ -19,6 +19,14 @@ void main() {
     expect(formatClock(65), '01:05');
   });
 
+  test('formatea el tiempo transcurrido con horas', () {
+    expect(formatElapsedClock(0), '00:00:00');
+    expect(formatElapsedClock(65), '00:01:05');
+    expect(formatElapsedClock(3665), '01:01:05');
+    expect(formatElapsedClock(90061), '25:01:01');
+    expect(formatElapsedClock(-5), '00:00:00');
+  });
+
   test('ActiveSession conserva datos en ida y vuelta', () {
     const session = ActiveSession(
       clientSessionId: 'session-1',
