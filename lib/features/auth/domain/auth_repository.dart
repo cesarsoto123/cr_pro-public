@@ -2,7 +2,13 @@ import '../../../core/result/result.dart';
 import 'user_profile.dart';
 import 'weight_unit.dart';
 
-enum AuthEventType { signedIn, signedOut, tokenRefreshed, userUpdated }
+enum AuthEventType {
+  signedIn,
+  signedOut,
+  tokenRefreshed,
+  userUpdated,
+  passwordRecovery,
+}
 
 class AuthSessionEvent {
   const AuthSessionEvent({required this.type, this.userId});
@@ -35,6 +41,10 @@ abstract interface class AuthRepository {
   });
 
   Future<Result<bool>> signInWithGoogle();
+
+  Future<Result<bool>> sendPasswordReset(String email);
+
+  Future<Result<bool>> updatePassword(String newPassword);
 
   Future<void> signOut();
 

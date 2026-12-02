@@ -54,11 +54,37 @@ void main() {
     await tester.tap(find.text('¿Olvidaste tu contraseña?'));
     await tester.pumpAndSettle();
     expect(router.state.matchedLocation, '/forgot-password');
+    expect(find.byKey(const Key('forgot_email')), findsOneWidget);
+  });
+
+  testWidgets('recuperación envía el enlace y confirma', (tester) async {
+    final repository = FakeAuthRepository();
+    final router = await _pumpAuth(
+      tester,
+      initialLocation: '/forgot-password',
+      repository: repository,
+    );
+
+    await tester.enterText(
+      find.byKey(const Key('forgot_email')),
+      'cliente@example.com',
+    );
+    await tester.tap(find.byKey(const Key('forgot_submit')));
+    await tester.pumpAndSettle();
+
+    expect(repository.passwordResetSent, isTrue);
+    expect(repository.lastResetEmail, 'cliente@example.com');
+    expect(find.text('Revisa tu correo'), findsOneWidget);
+    expect(router.state.matchedLocation, '/forgot-password');
+  });
+
+  testWidgets('recuperación exige un correo válido', (tester) async {
+    await _pumpAuth(tester, initialLocation: '/forgot-password');
 
     await tester.tap(find.byKey(const Key('forgot_submit')));
     await tester.pumpAndSettle();
-    expect(router.state.matchedLocation, '/reset-password');
-    expect(find.byKey(const Key('reset_password')), findsOneWidget);
+
+    expect(find.text('El correo es obligatorio.'), findsOneWidget);
   });
 
   testWidgets('registro valida sus cuatro campos', (tester) async {
@@ -74,17 +100,39 @@ void main() {
     expect(find.text('Confirma tu contraseña.'), findsOneWidget);
   });
 
-  testWidgets('reset muestra el aviso heredado', (tester) async {
+  testWidgets('reset valida la nueva contraseña', (tester) async {
     await _pumpAuth(tester, initialLocation: '/reset-password');
 
     await tester.ensureVisible(find.byKey(const Key('reset_submit')));
     await tester.tap(find.byKey(const Key('reset_submit')));
     await tester.pumpAndSettle();
 
-    expect(
-      find.text('Esta función estará disponible próximamente.'),
-      findsOneWidget,
+    expect(find.text('La contraseña es obligatoria.'), findsOneWidget);
+    expect(find.text('Confirma tu contraseña.'), findsOneWidget);
+  });
+
+  testWidgets('reset guarda la contraseña y navega al inicio', (tester) async {
+    final repository = FakeAuthRepository();
+    final router = await _pumpAuth(
+      tester,
+      initialLocation: '/reset-password',
+      repository: repository,
     );
+
+    await tester.enterText(
+      find.byKey(const Key('reset_password')),
+      'NuevaClave123',
+    );
+    await tester.enterText(
+      find.byKey(const Key('reset_confirm')),
+      'NuevaClave123',
+    );
+    await tester.ensureVisible(find.byKey(const Key('reset_submit')));
+    await tester.tap(find.byKey(const Key('reset_submit')));
+    await tester.pumpAndSettle();
+
+    expect(repository.updatedPassword, 'NuevaClave123');
+    expect(router.state.matchedLocation, '/home');
   });
 
   testWidgets('en escritorio separa marca y formulario', (tester) async {
@@ -132,13 +180,14 @@ Future<GoRouter> _pumpAuth(
   required String initialLocation,
   Size size = const Size(440, 900),
   double textScale = 1,
+  FakeAuthRepository? repository,
 }) async {
   tester.view.physicalSize = size * 3;
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
 
-  final repository = FakeAuthRepository();
+  repository ??= FakeAuthRepository();
   addTearDown(repository.dispose);
 
   final router = GoRouter(
@@ -153,6 +202,10 @@ Future<GoRouter> _pumpAuth(
       GoRoute(
         path: '/reset-password',
         builder: (_, _) => const ResetPasswordPage(),
+      ),
+      GoRoute(
+        path: '/home',
+        builder: (_, _) => const Scaffold(body: Text('Inicio')),
       ),
     ],
   );

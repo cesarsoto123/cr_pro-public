@@ -9,6 +9,7 @@ import '../features/auth/domain/session_state.dart';
 import '../features/auth/domain/user_role.dart';
 import '../features/auth/presentation/forgot_password_page.dart';
 import '../features/auth/presentation/login_page.dart';
+import '../features/auth/presentation/password_recovery_controller.dart';
 import '../features/auth/presentation/register_page.dart';
 import '../features/auth/presentation/reset_password_page.dart';
 import '../features/auth/presentation/session_controller.dart';
@@ -35,6 +36,9 @@ final routerProvider = Provider<GoRouter>((ref) {
   ref.listen<SessionState>(sessionProvider, (_, _) {
     refresh.value++;
   });
+  ref.listen<bool>(passwordRecoveryProvider, (_, _) {
+    refresh.value++;
+  });
   ref.onDispose(refresh.dispose);
 
   final router = GoRouter(
@@ -43,6 +47,10 @@ final routerProvider = Provider<GoRouter>((ref) {
     redirect: (context, state) {
       final session = ref.read(sessionProvider);
       final location = state.matchedLocation;
+
+      if (ref.read(passwordRecoveryProvider)) {
+        return location == '/reset-password' ? null : '/reset-password';
+      }
 
       if (session.status == SessionStatus.unknown) {
         return location == '/splash' ? null : '/splash';

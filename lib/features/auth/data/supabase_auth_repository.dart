@@ -92,6 +92,31 @@ class SupabaseAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<Result<bool>> sendPasswordReset(String email) async {
+    try {
+      await _client.auth.resetPasswordForEmail(
+        email.trim(),
+        redirectTo: kIsWeb ? Uri.base.origin : AppConfig.authRedirectUrl,
+      );
+      return const Ok(true);
+    } catch (error) {
+      return Failure(AuthErrorMapper.map(error));
+    }
+  }
+
+  @override
+  Future<Result<bool>> updatePassword(String newPassword) async {
+    try {
+      final response = await _client.auth.updateUser(
+        UserAttributes(password: newPassword),
+      );
+      return Ok(response.user != null);
+    } catch (error) {
+      return Failure(AuthErrorMapper.map(error));
+    }
+  }
+
+  @override
   Future<void> signOut() async {
     try {
       await _client.auth.signOut();
@@ -186,7 +211,7 @@ class SupabaseAuthRepository implements AuthRepository {
         state.session == null
             ? AuthEventType.signedOut
             : AuthEventType.signedIn,
-      AuthChangeEvent.passwordRecovery => AuthEventType.signedIn,
+      AuthChangeEvent.passwordRecovery => AuthEventType.passwordRecovery,
       _ => AuthEventType.userUpdated,
     };
 

@@ -28,7 +28,13 @@ class FakeAuthRepository implements AuthRepository {
 
   UserProfile profile;
   AppError? signInError;
+  AppError? passwordResetError;
+  AppError? updatePasswordError;
   bool requiresEmailConfirmation;
+
+  bool passwordResetSent = false;
+  String? lastResetEmail;
+  String? updatedPassword;
 
   String? _currentUserId;
   final StreamController<AuthSessionEvent> _events =
@@ -81,6 +87,46 @@ class FakeAuthRepository implements AuthRepository {
 
   @override
   Future<Result<bool>> signInWithGoogle() async => const Ok<bool>(true);
+
+  @override
+  Future<Result<bool>> sendPasswordReset(String email) async {
+    final error = passwordResetError;
+    if (error != null) {
+      return Failure<bool>(error);
+    }
+
+    passwordResetSent = true;
+    lastResetEmail = email;
+    return const Ok<bool>(true);
+  }
+
+  @override
+  Future<Result<bool>> updatePassword(String newPassword) async {
+    final error = updatePasswordError;
+    if (error != null) {
+      return Failure<bool>(error);
+    }
+
+    updatedPassword = newPassword;
+    _events.add(
+      AuthSessionEvent(
+        type: AuthEventType.userUpdated,
+        userId: _currentUserId ?? profile.id,
+      ),
+    );
+    return const Ok<bool>(true);
+  }
+
+  /// Simula la llegada del enlace de recuperación desde Supabase.
+  void emitPasswordRecovery() {
+    _currentUserId = profile.id;
+    _events.add(
+      AuthSessionEvent(
+        type: AuthEventType.passwordRecovery,
+        userId: profile.id,
+      ),
+    );
+  }
 
   @override
   Future<void> signOut() async {
