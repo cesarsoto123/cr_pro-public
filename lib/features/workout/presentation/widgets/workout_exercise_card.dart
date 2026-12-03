@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -32,11 +33,14 @@ class WorkoutExerciseCard extends ConsumerWidget {
     required this.onSkipRest,
     this.activeRestSetNumber,
     this.onNameLongPress,
+    this.onReplaceExercise,
+    this.onDeleteExercise,
+    this.onReorder,
   });
 
   final ActiveExercise exercise;
   final WeightUnit unit;
-  final int nowMs;
+  final ValueListenable<int> nowMs;
   final ValueChanged<ActiveSet> onUpdate;
   final void Function(int setNumber, bool completed) onToggle;
   final VoidCallback onAddSet;
@@ -48,6 +52,9 @@ class WorkoutExerciseCard extends ConsumerWidget {
   final ValueChanged<int> onSkipRest;
   final int? activeRestSetNumber;
   final VoidCallback? onNameLongPress;
+  final VoidCallback? onReplaceExercise;
+  final VoidCallback? onDeleteExercise;
+  final VoidCallback? onReorder;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -112,6 +119,10 @@ class WorkoutExerciseCard extends ConsumerWidget {
                   color: AppColors.textSecondary,
                 ),
               ),
+              if (onReplaceExercise != null ||
+                  onDeleteExercise != null ||
+                  onReorder != null)
+                _buildExerciseMenu(),
             ],
           ),
           SizedBox(height: compact ? 6 : AppSpacing.sm),
@@ -137,13 +148,16 @@ class WorkoutExerciseCard extends ConsumerWidget {
                 canDelete: sets.length > 1,
               ),
           if (restSet != null)
-            RestTimerBar(
-              exerciseId: exercise.exerciseId,
-              set: restSet,
-              nowMs: nowMs,
-              onMinus30: () => onAdjustRest(restSet!.setNumber, -30),
-              onPlus30: () => onAdjustRest(restSet!.setNumber, 30),
-              onSkip: () => onSkipRest(restSet!.setNumber),
+            ValueListenableBuilder<int>(
+              valueListenable: nowMs,
+              builder: (context, currentMs, _) => RestTimerBar(
+                exerciseId: exercise.exerciseId,
+                set: restSet!,
+                nowMs: currentMs,
+                onMinus30: () => onAdjustRest(restSet!.setNumber, -30),
+                onPlus30: () => onAdjustRest(restSet!.setNumber, 30),
+                onSkip: () => onSkipRest(restSet!.setNumber),
+              ),
             ),
           Align(
             alignment: Alignment.centerLeft,
@@ -165,6 +179,77 @@ class WorkoutExerciseCard extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildExerciseMenu() {
+    return PopupMenuButton<String>(
+      key: Key('workout_exercise_menu_${exercise.exerciseId}'),
+      tooltip: 'Opciones del ejercicio',
+      icon: const Icon(
+        Icons.more_vert_rounded,
+        size: 20,
+        color: AppColors.textTertiary,
+      ),
+      iconSize: 20,
+      padding: const EdgeInsets.all(12),
+      onSelected: (value) {
+        switch (value) {
+          case 'replace':
+            onReplaceExercise?.call();
+          case 'delete':
+            onDeleteExercise?.call();
+          case 'reorder':
+            onReorder?.call();
+        }
+      },
+      itemBuilder: (context) => [
+        if (onReplaceExercise != null)
+          PopupMenuItem<String>(
+            key: Key('workout_exercise_replace_${exercise.exerciseId}'),
+            value: 'replace',
+            child: const Row(
+              children: [
+                Icon(Icons.swap_horiz_rounded, size: 20),
+                SizedBox(width: AppSpacing.xs),
+                Flexible(child: Text('Reemplazar')),
+              ],
+            ),
+          ),
+        if (onReorder != null)
+          PopupMenuItem<String>(
+            key: Key('workout_exercise_reorder_${exercise.exerciseId}'),
+            value: 'reorder',
+            child: const Row(
+              children: [
+                Icon(Icons.drag_indicator_rounded, size: 20),
+                SizedBox(width: AppSpacing.xs),
+                Flexible(child: Text('Ordenar')),
+              ],
+            ),
+          ),
+        if (onDeleteExercise != null)
+          PopupMenuItem<String>(
+            key: Key('workout_exercise_delete_${exercise.exerciseId}'),
+            value: 'delete',
+            child: const Row(
+              children: [
+                Icon(
+                  Icons.delete_outline_rounded,
+                  size: 20,
+                  color: AppColors.error,
+                ),
+                SizedBox(width: AppSpacing.xs),
+                Flexible(
+                  child: Text(
+                    'Eliminar',
+                    style: TextStyle(color: AppColors.error),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 

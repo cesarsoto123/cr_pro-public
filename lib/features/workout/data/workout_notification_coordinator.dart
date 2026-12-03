@@ -55,6 +55,7 @@ class WorkoutNotificationCoordinator {
           .read(workoutRuntimeStoreProvider)
           .setForeground(_isForeground());
       await _sync(_ref.read(workoutProvider).value);
+      await _scheduleActiveRest();
     } catch (_) {
       // Notifications are best-effort; the workout itself must keep working.
     }
@@ -65,21 +66,7 @@ class WorkoutNotificationCoordinator {
       await _ref.read(workoutRuntimeStoreProvider).setForeground(false);
 
       final session = _ref.read(workoutProvider).value;
-      final rest = session == null
-          ? null
-          : activeRestAt(session, DateTime.now().millisecondsSinceEpoch);
-      if (session != null && rest != null) {
-        await _ref
-            .read(notificationSchedulerProvider)
-            .scheduleRestCountdownAlert(
-              sessionId: session.clientSessionId,
-              exerciseId: rest.exercise.exerciseId,
-              setNumber: rest.set.setNumber,
-              endsAtMs: rest.set.restEndsAtMs!,
-              body: '${rest.exercise.name} · serie ${rest.set.setNumber}',
-            );
-      }
-
+      await _scheduleActiveRest();
       await _sync(session);
     } catch (_) {
       // Notifications are best-effort; the workout itself must keep working.
@@ -90,25 +77,45 @@ class WorkoutNotificationCoordinator {
     try {
       await _ref.read(workoutRuntimeStoreProvider).setForeground(true);
 
-      final session = _ref.read(workoutProvider).value;
-      final rest = session == null
-          ? null
-          : activeRestAt(session, DateTime.now().millisecondsSinceEpoch);
-      if (session != null && rest != null) {
-        await _ref
-            .read(notificationSchedulerProvider)
-            .cancelRestCountdownAlert(
-              sessionId: session.clientSessionId,
-              exerciseId: rest.exercise.exerciseId,
-              setNumber: rest.set.setNumber,
-            );
-      }
-
       await _ref.read(workoutProvider.notifier).reloadFromStorage();
       await _sync(_ref.read(workoutProvider).value);
+      // Re-arm the cues after a process restart too. Both alerts use stable
+      // ids, so replacing an existing schedule is harmless.
+      await _scheduleActiveRest();
     } catch (_) {
       // Notifications are best-effort; the workout itself must keep working.
     }
+  }
+
+  /// Schedules the 3-2-1 alert and the end-of-rest bell for the active rest.
+  ///
+  /// They are deliberately not cancelled on resume: the same notifications
+  /// must reach the user while the app is open.
+  Future<void> _scheduleActiveRest() async {
+    final session =
+        _ref.read(workoutProvider).value ??
+        await _ref.read(workoutProvider.future);
+    final rest = session == null
+        ? null
+        : activeRestAt(session, DateTime.now().millisecondsSinceEpoch);
+    if (session == null || rest == null) {
+      return;
+    }
+
+    final scheduler = _ref.read(notificationSchedulerProvider);
+    await scheduler.scheduleRestTimer(
+      sessionId: session.clientSessionId,
+      exerciseId: rest.exercise.exerciseId,
+      setNumber: rest.set.setNumber,
+      endsAtMs: rest.set.restEndsAtMs!,
+    );
+    await scheduler.scheduleRestCountdownAlert(
+      sessionId: session.clientSessionId,
+      exerciseId: rest.exercise.exerciseId,
+      setNumber: rest.set.setNumber,
+      endsAtMs: rest.set.restEndsAtMs!,
+      body: '${rest.exercise.name} · serie ${rest.set.setNumber}',
+    );
   }
 
   Future<void> _onExternalChange() async {

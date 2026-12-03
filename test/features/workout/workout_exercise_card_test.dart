@@ -340,6 +340,46 @@ void main() {
     expect(calls, 1);
   });
 
+  testWidgets('el menú ofrece reemplazar, ordenar y eliminar', (tester) async {
+    var replaced = 0;
+    var deleted = 0;
+    var reordered = 0;
+    await _pump(
+      tester,
+      width: 390,
+      onReplaceExercise: () => replaced++,
+      onDeleteExercise: () => deleted++,
+      onReorder: () => reordered++,
+      exercise: _exercise(
+        sets: const [ActiveSet(setNumber: 1, clientSetId: 's1', reps: 8)],
+      ),
+    );
+
+    Future<void> openMenu() async {
+      await tester.tap(find.byKey(const Key('workout_exercise_menu_e1')));
+      await tester.pumpAndSettle();
+    }
+
+    await openMenu();
+    expect(find.text('Reemplazar'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('workout_exercise_replace_e1')));
+    await tester.pumpAndSettle();
+
+    await openMenu();
+    expect(find.text('Ordenar'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('workout_exercise_reorder_e1')));
+    await tester.pumpAndSettle();
+
+    await openMenu();
+    expect(find.text('Eliminar'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('workout_exercise_delete_e1')));
+    await tester.pumpAndSettle();
+
+    expect(replaced, 1);
+    expect(reordered, 1);
+    expect(deleted, 1);
+  });
+
   testWidgets('pasa el dato fantasma con RIR exponente', (tester) async {
     await _pump(
       tester,
@@ -397,6 +437,9 @@ Future<GlobalKey<_CardHarnessState>> _pump(
   int? nowMs,
   bool renumberOnDelete = false,
   VoidCallback? onNameLongPress,
+  VoidCallback? onReplaceExercise,
+  VoidCallback? onDeleteExercise,
+  VoidCallback? onReorder,
   List<GhostSet> ghosts = const [],
   FakeGhostRepository? ghostRepository,
 }) async {
@@ -426,6 +469,9 @@ Future<GlobalKey<_CardHarnessState>> _pump(
               nowMs: nowMs ?? DateTime.now().millisecondsSinceEpoch,
               renumberOnDelete: renumberOnDelete,
               onNameLongPress: onNameLongPress,
+              onReplaceExercise: onReplaceExercise,
+              onDeleteExercise: onDeleteExercise,
+              onReorder: onReorder,
             ),
           ),
         ),
@@ -445,6 +491,9 @@ class _CardHarness extends StatefulWidget {
     required this.nowMs,
     required this.renumberOnDelete,
     required this.onNameLongPress,
+    required this.onReplaceExercise,
+    required this.onDeleteExercise,
+    required this.onReorder,
   });
 
   final ActiveExercise initialExercise;
@@ -453,6 +502,9 @@ class _CardHarness extends StatefulWidget {
   final int nowMs;
   final bool renumberOnDelete;
   final VoidCallback? onNameLongPress;
+  final VoidCallback? onReplaceExercise;
+  final VoidCallback? onDeleteExercise;
+  final VoidCallback? onReorder;
 
   @override
   State<_CardHarness> createState() => _CardHarnessState();
@@ -461,6 +513,21 @@ class _CardHarness extends StatefulWidget {
 class _CardHarnessState extends State<_CardHarness> {
   late ActiveExercise _exercise = widget.initialExercise;
   late WeightUnit _unit = widget.initialUnit;
+  late final ValueNotifier<int> _nowMs = ValueNotifier<int>(widget.nowMs);
+
+  @override
+  void didUpdateWidget(covariant _CardHarness oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.nowMs != widget.nowMs) {
+      _nowMs.value = widget.nowMs;
+    }
+  }
+
+  @override
+  void dispose() {
+    _nowMs.dispose();
+    super.dispose();
+  }
 
   final List<String> deleted = [];
   final List<({int setNumber, int delta})> adjusted = [];
@@ -498,9 +565,12 @@ class _CardHarnessState extends State<_CardHarness> {
     return WorkoutExerciseCard(
       exercise: _exercise,
       unit: _unit,
-      nowMs: widget.nowMs,
+      nowMs: _nowMs,
       activeRestSetNumber: widget.activeRestSetNumber,
       onNameLongPress: widget.onNameLongPress,
+      onReplaceExercise: widget.onReplaceExercise,
+      onDeleteExercise: widget.onDeleteExercise,
+      onReorder: widget.onReorder,
       onUpdate: (set) => setState(() {
         _exercise = _exercise.copyWith(
           sets: [

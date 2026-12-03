@@ -36,7 +36,7 @@ void main() {
     expect(scheduler.restCountdownShown, hasLength(1));
   });
 
-  test('con foreground true no programa 3-2-1', () async {
+  test('programa 3-2-1 también con foreground true', () async {
     final repository = FakeActiveSessionRepository()
       ..session = _session(
         sets: const [
@@ -58,7 +58,7 @@ void main() {
 
     expect(repository.session!.exercises.first.sets.first.completed, isTrue);
     expect(scheduler.scheduled, hasLength(1));
-    expect(scheduler.alertsScheduled, isEmpty);
+    expect(scheduler.alertsScheduled, hasLength(1));
   });
 
   test('no completa una serie sin repeticiones', () async {

@@ -9,6 +9,7 @@ import 'package:cr_pro/features/auth/domain/user_profile.dart';
 import 'package:cr_pro/features/auth/domain/user_role.dart';
 import 'package:cr_pro/features/auth/domain/weight_unit.dart';
 import 'package:cr_pro/features/auth/presentation/session_controller.dart';
+import 'package:cr_pro/features/exercises/data/exercise_providers.dart';
 import 'package:cr_pro/features/home/data/home_insights_cache.dart';
 import 'package:cr_pro/features/home/data/home_providers.dart';
 import 'package:cr_pro/features/home/domain/home_insights.dart';
@@ -35,6 +36,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 import '../auth/fake_auth_repository.dart';
+import '../exercises/fake_exercise_repository.dart';
 import '../routines/fake_routine_repository.dart';
 import 'fake_active_session_repository.dart';
 import 'fake_finish_repository.dart';
@@ -1005,6 +1007,85 @@ void main() {
       FinishChoice.updateTemplateValues,
     );
   });
+
+  testWidgets('eliminar un ejercicio lo quita y cancela su descanso', (
+    tester,
+  ) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final environment = await _pumpWorkout(
+      tester,
+      session: _session(
+        exercises: [
+          _exercise(
+            sets: [
+              ActiveSet(
+                setNumber: 1,
+                weightKg: 60,
+                reps: 10,
+                completed: true,
+                completedAtMs: now,
+                restEndsAtMs: now + 60000,
+              ),
+            ],
+          ),
+          _exercise(
+            exerciseId: 'e2',
+            name: 'Sentadilla',
+            sortOrder: 2,
+            sets: const [ActiveSet(setNumber: 1, weightKg: 80, reps: 8)],
+          ),
+        ],
+      ),
+    );
+
+    await tester.tap(find.byKey(const Key('workout_exercise_menu_e1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('workout_exercise_delete_e1')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Eliminar ejercicio'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('workout_delete_exercise_confirm')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('workout_exercise_e1')), findsNothing);
+    expect(find.byKey(const Key('workout_exercise_e2')), findsOneWidget);
+    expect(environment.sessions.session!.exercises.map((e) => e.exerciseId), [
+      'e2',
+    ]);
+    expect(
+      environment.scheduler.cancelled,
+      contains((exerciseId: 'e1', setNumber: 1)),
+    );
+  });
+
+  testWidgets('reemplazar un ejercicio conserva sus series', (tester) async {
+    final environment = await _pumpWorkout(
+      tester,
+      session: _session(
+        exercises: [
+          _exercise(
+            sets: const [ActiveSet(setNumber: 1, weightKg: 60, reps: 10)],
+          ),
+        ],
+      ),
+    );
+
+    await tester.tap(find.byKey(const Key('workout_exercise_menu_e1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('workout_exercise_replace_e1')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Elegir ejercicio'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('exercise_pick_e2')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('workout_exercise_e1')), findsNothing);
+    expect(find.byKey(const Key('workout_exercise_e2')), findsOneWidget);
+    expect(find.text('Sentadilla libre'), findsOneWidget);
+    expect(find.byKey(const Key('workout_reps_e2_1')), findsOneWidget);
+    expect(environment.sessions.session!.exercises.single.exerciseId, 'e2');
+    expect(environment.sessions.session!.exercises.single.sets.single.reps, 10);
+  });
 }
 
 class _PermissionNotifier extends NotificationPermissionController {
@@ -1090,6 +1171,7 @@ Future<_WorkoutEnvironment> _pumpWorkout(
         activeSessionRepositoryProvider.overrideWithValue(sessions),
         notificationSchedulerProvider.overrideWithValue(scheduler),
         ghostRepositoryProvider.overrideWithValue(FakeGhostRepository()),
+        exerciseRepositoryProvider.overrideWithValue(FakeExerciseRepository()),
         authRepositoryProvider.overrideWithValue(auth),
         finishRepositoryProvider.overrideWithValue(finish),
         routineRepositoryProvider.overrideWithValue(routines),

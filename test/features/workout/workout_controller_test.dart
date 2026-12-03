@@ -236,9 +236,15 @@ void main() {
     expect(set.completed, isTrue);
     expect(set.restEndsAtMs, isNotNull);
     expect(scheduler.scheduled, hasLength(1));
+    expect(scheduler.alertsScheduled, hasLength(1));
 
     await controller.adjustRest('e1', 1, 30);
     expect(scheduler.scheduled, hasLength(2));
+    expect(scheduler.alertsScheduled, hasLength(2));
+    expect(
+      scheduler.alertsScheduled.last.endsAtMs,
+      greaterThan(scheduler.alertsScheduled.first.endsAtMs),
+    );
 
     await controller.discard();
     expect(container.read(workoutProvider).value, isNull);
@@ -449,6 +455,7 @@ void main() {
     expect(sets.last.restEndsAtMs, isNotNull);
     expect(scheduler.cancelled, contains((exerciseId: 'e1', setNumber: 3)));
     expect(scheduler.scheduled.single.setNumber, 2);
+    expect(scheduler.alertsScheduled.single.setNumber, 2);
   });
 
   test(
@@ -470,6 +477,7 @@ void main() {
 
       expect(scheduler.cancelled, contains((exerciseId: 'e1', setNumber: 1)));
       expect(scheduler.scheduled, isEmpty);
+      expect(scheduler.alertsScheduled, isEmpty);
     },
   );
 
@@ -489,6 +497,7 @@ void main() {
     await container.read(workoutProvider.notifier).removeSet('e1', 'set-1');
 
     expect(scheduler.scheduled, isEmpty);
+    expect(scheduler.alertsScheduled, isEmpty);
   });
 
   test(
@@ -582,6 +591,144 @@ void main() {
 
     expect(sessions.saveCount, savesBefore);
   });
+
+  test('removeExercise elimina, renumera y cancela sus avisos', () async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    sessions.session = ActiveSession(
+      clientSessionId: 'session-remove-exercise',
+      title: 'Libre',
+      userId: 'user-1',
+      startedAtMs: 1000,
+      exercises: [
+        const ActiveExercise(
+          exerciseId: 'e1',
+          name: 'Press',
+          sortOrder: 1,
+          sets: [ActiveSet(setNumber: 1)],
+        ),
+        ActiveExercise(
+          exerciseId: 'e2',
+          name: 'Sentadilla',
+          sortOrder: 2,
+          sets: [
+            ActiveSet(
+              setNumber: 1,
+              completed: true,
+              completedAtMs: now,
+              restEndsAtMs: now + 60000,
+            ),
+            const ActiveSet(setNumber: 2),
+          ],
+        ),
+        const ActiveExercise(
+          exerciseId: 'e3',
+          name: 'Peso muerto',
+          sortOrder: 3,
+          sets: [ActiveSet(setNumber: 1)],
+        ),
+      ],
+    );
+    await container.read(workoutProvider.future);
+
+    final removed = await container
+        .read(workoutProvider.notifier)
+        .removeExercise('e2');
+
+    expect(removed, isTrue);
+    final exercises = container.read(workoutProvider).value!.exercises;
+    expect(exercises.map((e) => e.exerciseId), ['e1', 'e3']);
+    expect(exercises.map((e) => e.sortOrder), [1, 2]);
+    expect(
+      scheduler.cancelled,
+      containsAll([
+        (exerciseId: 'e2', setNumber: 1),
+        (exerciseId: 'e2', setNumber: 2),
+      ]),
+    );
+  });
+
+  test(
+    'replaceExercise conserva las series y reprograma el descanso',
+    () async {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      sessions.session = ActiveSession(
+        clientSessionId: 'session-replace',
+        title: 'Libre',
+        userId: 'user-1',
+        startedAtMs: 1000,
+        exercises: [
+          ActiveExercise(
+            exerciseId: 'e1',
+            name: 'Press',
+            sortOrder: 1,
+            sets: [
+              ActiveSet(
+                setNumber: 1,
+                weightKg: 60,
+                reps: 10,
+                completed: true,
+                completedAtMs: now,
+                restEndsAtMs: now + 60000,
+              ),
+              const ActiveSet(setNumber: 2, weightKg: 65, reps: 8),
+            ],
+          ),
+        ],
+      );
+      await container.read(workoutProvider.future);
+
+      final replaced = await container
+          .read(workoutProvider.notifier)
+          .replaceExercise(
+            'e1',
+            const Exercise(
+              id: 'e9',
+              name: 'Press inclinado',
+              muscleGroup: MuscleGroup.pecho,
+              isCustom: false,
+              isActive: true,
+            ),
+          );
+
+      expect(replaced, isTrue);
+      final exercise = container.read(workoutProvider).value!.exercises.single;
+      expect(exercise.exerciseId, 'e9');
+      expect(exercise.name, 'Press inclinado');
+      expect(exercise.sets, hasLength(2));
+      expect(exercise.sets.first.weightKg, 60);
+      expect(exercise.sets.first.completed, isTrue);
+      expect(exercise.sets.first.restEndsAtMs, now + 60000);
+      expect(scheduler.cancelled, contains((exerciseId: 'e1', setNumber: 1)));
+      expect(scheduler.scheduled.single.exerciseId, 'e9');
+      expect(scheduler.scheduled.single.setNumber, 1);
+      expect(scheduler.alertsScheduled.single.exerciseId, 'e9');
+    },
+  );
+
+  test(
+    'replaceExercise rechaza un ejercicio que ya está en la sesión',
+    () async {
+      sessions.session = _orderedSession();
+      await container.read(workoutProvider.future);
+      final savesBefore = sessions.saveCount;
+
+      final replaced = await container
+          .read(workoutProvider.notifier)
+          .replaceExercise(
+            'e1',
+            const Exercise(
+              id: 'e2',
+              name: 'Sentadilla',
+              muscleGroup: MuscleGroup.cuadriceps,
+              isCustom: false,
+              isActive: true,
+            ),
+          );
+
+      expect(replaced, isFalse);
+      expect(sessions.saveCount, savesBefore);
+    },
+  );
 
   test('removeSet no deja un ejercicio sin series', () async {
     sessions.session = _sessionWithSets(const [ActiveSet(setNumber: 1)]);

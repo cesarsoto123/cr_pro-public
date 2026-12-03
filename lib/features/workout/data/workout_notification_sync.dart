@@ -5,8 +5,9 @@ import '../domain/workout_progress.dart';
 
 /// Publishes the ongoing workout card and the rest countdown.
 ///
-/// The 3-2-1 alerts are scheduled separately by the caller because they depend
-/// on whether the app is in the foreground.
+/// The rest cues (3-2-1 and end-of-rest bell) are scheduled separately by the
+/// caller, together with the rest timer, so they fire with the app open or in
+/// the background.
 Future<void> syncWorkoutNotifications({
   required ActiveSession? session,
   required NotificationScheduler scheduler,

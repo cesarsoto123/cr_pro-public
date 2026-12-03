@@ -370,6 +370,17 @@ class _TemplateEditorPageState extends ConsumerState<TemplateEditorPage> {
                       label: 'Agregar ejercicio',
                     ),
                   ),
+                  if (_exercises.length > 1)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        'Arrastra el asa de cada ejercicio para cambiar el '
+                        'orden.',
+                        style: AppTypography.caption.copyWith(
+                          color: AppColors.textTertiary,
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -472,13 +483,18 @@ class _ExerciseEditorCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                ReorderableDragStartListener(
-                  index: index,
-                  child: const Padding(
-                    padding: EdgeInsets.all(8),
-                    child: Icon(
-                      Icons.drag_handle,
-                      color: AppColors.textTertiary,
+                Semantics(
+                  label: 'Reordenar ${exercise.exerciseName}',
+                  child: ReorderableDragStartListener(
+                    key: Key('template_reorder_handle_${exercise.exerciseId}'),
+                    index: index,
+                    child: const SizedBox(
+                      width: 48,
+                      height: 48,
+                      child: Icon(
+                        Icons.drag_handle,
+                        color: AppColors.textTertiary,
+                      ),
                     ),
                   ),
                 ),

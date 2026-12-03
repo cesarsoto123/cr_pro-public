@@ -65,16 +65,15 @@ Future<void> handleCompleteNextSet({
     endsAtMs: result.restEndsAtMs,
   );
 
-  final foreground = await runtime.readForeground();
-  if (!foreground) {
-    await scheduler.scheduleRestCountdownAlert(
-      sessionId: sessionId,
-      exerciseId: next.exercise.exerciseId,
-      setNumber: next.set.setNumber,
-      endsAtMs: result.restEndsAtMs,
-      body: '${next.exercise.name} · serie ${next.set.setNumber}',
-    );
-  }
+  // The cue must also reach the user when they return to the app before the
+  // rest ends, so it is scheduled regardless of the foreground flag.
+  await scheduler.scheduleRestCountdownAlert(
+    sessionId: sessionId,
+    exerciseId: next.exercise.exerciseId,
+    setNumber: next.set.setNumber,
+    endsAtMs: result.restEndsAtMs,
+    body: '${next.exercise.name} · serie ${next.set.setNumber}',
+  );
 
   await syncWorkoutNotifications(
     session: result.session,

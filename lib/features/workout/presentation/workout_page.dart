@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -37,17 +38,17 @@ class WorkoutPage extends ConsumerStatefulWidget {
 
 class _WorkoutPageState extends ConsumerState<WorkoutPage> {
   Timer? _ticker;
-  final Set<String> _handledRestCompletions = {};
+  late final ValueNotifier<int> _nowMs;
   bool _preparingFinish = false;
   bool _reordering = false;
 
   @override
   void initState() {
     super.initState();
+    _nowMs = ValueNotifier<int>(DateTime.now().millisecondsSinceEpoch);
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) {
-        setState(() {});
-        _cancelCompletedRestNotifications();
+        _nowMs.value = DateTime.now().millisecondsSinceEpoch;
       }
     });
   }
@@ -55,39 +56,8 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
   @override
   void dispose() {
     _ticker?.cancel();
+    _nowMs.dispose();
     super.dispose();
-  }
-
-  void _cancelCompletedRestNotifications() {
-    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
-      return;
-    }
-
-    final session = ref.read(workoutProvider).value;
-    if (session == null) {
-      return;
-    }
-
-    final now = DateTime.now().millisecondsSinceEpoch;
-    for (final exercise in session.exercises) {
-      for (final set in exercise.sets) {
-        final endsAt = set.restEndsAtMs;
-        if (endsAt == null || endsAt > now) {
-          continue;
-        }
-
-        final key = '${exercise.exerciseId}_${set.setNumber}_$endsAt';
-        if (!_handledRestCompletions.add(key)) {
-          continue;
-        }
-
-        unawaited(
-          ref
-              .read(workoutProvider.notifier)
-              .cancelRestNotification(exercise.exerciseId, set.setNumber),
-        );
-      }
-    }
   }
 
   /// The only rest the page shows: a future one, most recently started.
@@ -554,6 +524,66 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
     await ref.read(workoutProvider.notifier).addExercise(selected);
   }
 
+  Future<void> _replaceExercise(ActiveExercise exercise) async {
+    final session = ref.read(workoutProvider).value;
+    if (session == null) {
+      return;
+    }
+
+    final selected = await showExercisePicker(
+      context,
+      excludedIds: session.exercises.map((item) => item.exerciseId).toSet(),
+    );
+    if (selected == null || !mounted) {
+      return;
+    }
+
+    final replaced = await ref
+        .read(workoutProvider.notifier)
+        .replaceExercise(exercise.exerciseId, selected);
+    if (!replaced && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No se pudo reemplazar el ejercicio.')),
+      );
+    }
+  }
+
+  Future<void> _deleteExercise(ActiveExercise exercise) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Eliminar ejercicio'),
+        content: Text(
+          'Se quitará “${exercise.name}” del entrenamiento y sus series. '
+          '¿Quieres continuar?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            key: const Key('workout_delete_exercise_confirm'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Eliminar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) {
+      return;
+    }
+
+    final removed = await ref
+        .read(workoutProvider.notifier)
+        .removeExercise(exercise.exerciseId);
+    if (!removed && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No se pudo eliminar el ejercicio.')),
+      );
+    }
+  }
+
   PreferredSizeWidget _appBarBorder() {
     return PreferredSize(
       preferredSize: const Size.fromHeight(1),
@@ -561,7 +591,7 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
     );
   }
 
-  PreferredSizeWidget _buildWorkoutAppBar(ActiveSession session, int nowMs) {
+  PreferredSizeWidget _buildWorkoutAppBar(ActiveSession session) {
     return AppBar(
       leading: IconButton(
         key: const Key('workout_close'),
@@ -583,13 +613,7 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
               color: AppColors.text,
             ),
           ),
-          Text(
-            formatElapsedClock(session.elapsedSecondsAt(nowMs)),
-            style: AppTypography.caption.copyWith(
-              color: AppColors.textSecondary,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
+          _WorkoutElapsedClock(startedAtMs: session.startedAtMs, nowMs: _nowMs),
         ],
       ),
       actions: [
@@ -657,7 +681,6 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
   Widget _buildNormalBody(
     ActiveSession session,
     WeightUnit unit,
-    int nowMs,
     ({String exerciseId, ActiveSet set})? activeRest,
   ) {
     final permission = ref.watch(notificationPermissionProvider);
@@ -706,8 +729,11 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
                   key: ValueKey(exercise.exerciseId),
                   exercise: exercise,
                   unit: unit,
-                  nowMs: nowMs,
+                  nowMs: _nowMs,
                   onNameLongPress: _enterReorder,
+                  onReorder: _enterReorder,
+                  onReplaceExercise: () => _replaceExercise(exercise),
+                  onDeleteExercise: () => _deleteExercise(exercise),
                   onAddSet: () => ref
                       .read(workoutProvider.notifier)
                       .addSet(exercise.exerciseId),
@@ -827,17 +853,41 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
       );
     }
 
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
-    final activeRest = _activeRest(session, nowMs);
+    final activeRest = _activeRest(
+      session,
+      DateTime.now().millisecondsSinceEpoch,
+    );
 
     return _guardBack(
       Scaffold(
         appBar: _reordering
             ? _buildReorderAppBar()
-            : _buildWorkoutAppBar(session, nowMs),
+            : _buildWorkoutAppBar(session),
         body: _reordering
             ? _buildReorderBody(session)
-            : _buildNormalBody(session, unit, nowMs, activeRest),
+            : _buildNormalBody(session, unit, activeRest),
+      ),
+    );
+  }
+}
+
+/// Isolated so the one-second workout tick only rebuilds the clock text.
+class _WorkoutElapsedClock extends StatelessWidget {
+  const _WorkoutElapsedClock({required this.startedAtMs, required this.nowMs});
+
+  final int startedAtMs;
+  final ValueListenable<int> nowMs;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<int>(
+      valueListenable: nowMs,
+      builder: (context, currentMs, _) => Text(
+        formatElapsedClock(elapsedSecondsAt(startedAtMs, currentMs)),
+        style: AppTypography.caption.copyWith(
+          color: AppColors.textSecondary,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
       ),
     );
   }

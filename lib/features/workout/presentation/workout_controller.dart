@@ -203,6 +203,102 @@ class WorkoutController extends AsyncNotifier<ActiveSession?> {
     await _save(updated);
   }
 
+  /// Removes an exercise and renumbers the remaining `sortOrder` values.
+  ///
+  /// Its rest notifications are cancelled, including the 3-2-1 alert and the
+  /// end-of-rest bell, so deleting the exercise cannot leave a cue behind.
+  Future<bool> removeExercise(String exerciseId) async {
+    final session = state.value;
+    if (session == null) {
+      return false;
+    }
+
+    final index = session.exercises.indexWhere(
+      (exercise) => exercise.exerciseId == exerciseId,
+    );
+    if (index == -1) {
+      return false;
+    }
+
+    final removed = session.exercises[index];
+    final remaining = [...session.exercises]..removeAt(index);
+    await _save(
+      session.copyWith(
+        exercises: [
+          for (var item = 0; item < remaining.length; item++)
+            remaining[item].copyWith(sortOrder: item + 1),
+        ],
+      ),
+    );
+
+    final scheduler = ref.read(notificationSchedulerProvider);
+    for (final set in removed.sets) {
+      await scheduler.cancelRestTimer(
+        sessionId: session.clientSessionId,
+        exerciseId: exerciseId,
+        setNumber: set.setNumber,
+      );
+    }
+    return true;
+  }
+
+  /// Swaps the catalog exercise while keeping the current sets and values.
+  ///
+  /// This is what the user expects from "reemplazar": the structure and any
+  /// typed weights stay, only the exercise identity (and its history column)
+  /// changes.
+  Future<bool> replaceExercise(String exerciseId, Exercise replacement) async {
+    final session = state.value;
+    if (session == null) {
+      return false;
+    }
+
+    final index = session.exercises.indexWhere(
+      (exercise) => exercise.exerciseId == exerciseId,
+    );
+    if (index == -1) {
+      return false;
+    }
+    if (session.exercises.any(
+      (exercise) => exercise.exerciseId == replacement.id,
+    )) {
+      return false;
+    }
+
+    final current = session.exercises[index];
+    final exercises = [...session.exercises];
+    exercises[index] = current.copyWith(
+      exerciseId: replacement.id,
+      name: replacement.name,
+    );
+    await _save(session.copyWith(exercises: exercises));
+
+    final scheduler = ref.read(notificationSchedulerProvider);
+    for (final set in current.sets) {
+      await scheduler.cancelRestTimer(
+        sessionId: session.clientSessionId,
+        exerciseId: exerciseId,
+        setNumber: set.setNumber,
+      );
+    }
+
+    final latest = state.value;
+    if (latest == null) {
+      return true;
+    }
+    final rest = activeRestAt(latest, DateTime.now().millisecondsSinceEpoch);
+    if (rest != null && rest.exercise.exerciseId == replacement.id) {
+      await _scheduleRestNotifications(
+        session: latest,
+        exerciseId: replacement.id,
+        exerciseName: replacement.name,
+        setNumber: rest.set.setNumber,
+        endsAtMs: rest.set.restEndsAtMs!,
+      );
+    }
+    return true;
+  }
+
   Future<void> addSet(String exerciseId) async {
     final session = state.value;
     if (session == null) {
@@ -366,9 +462,10 @@ class WorkoutController extends AsyncNotifier<ActiveSession?> {
           currentNow.restEndsAtMs != moved.endsAtMs) {
         continue;
       }
-      await scheduler.scheduleRestTimer(
-        sessionId: session.clientSessionId,
+      await _scheduleRestNotifications(
+        session: session,
         exerciseId: exerciseId,
+        exerciseName: exercise.name,
         setNumber: moved.newNumber,
         endsAtMs: moved.endsAtMs,
       );
@@ -508,9 +605,13 @@ class WorkoutController extends AsyncNotifier<ActiveSession?> {
           setNumber: rest.setNumber,
         );
       }
-      await scheduler.scheduleRestTimer(
-        sessionId: session.clientSessionId,
+      final completedExercise = session.exercises.firstWhere(
+        (exercise) => exercise.exerciseId == exerciseId,
+      );
+      await _scheduleRestNotifications(
+        session: session,
         exerciseId: exerciseId,
+        exerciseName: completedExercise.name,
         setNumber: setNumber,
         endsAtMs: result.restEndsAtMs,
       );
@@ -554,19 +655,32 @@ class WorkoutController extends AsyncNotifier<ActiveSession?> {
         );
   }
 
-  Future<void> cancelRestNotification(String exerciseId, int setNumber) async {
-    final session = state.value;
-    if (session == null) {
-      return;
-    }
-
-    await ref
-        .read(notificationSchedulerProvider)
-        .cancelRestTimer(
-          sessionId: session.clientSessionId,
-          exerciseId: exerciseId,
-          setNumber: setNumber,
-        );
+  /// Schedules both rest cues: the 3-2-1 alert and the bell at zero.
+  ///
+  /// They are ordinary local notifications, so they fire whether the app is
+  /// open or in the background. Keeping them together guarantees that moving
+  /// or adjusting a rest never leaves the 3-2-1 alert at its old time.
+  Future<void> _scheduleRestNotifications({
+    required ActiveSession session,
+    required String exerciseId,
+    required String exerciseName,
+    required int setNumber,
+    required int endsAtMs,
+  }) async {
+    final scheduler = ref.read(notificationSchedulerProvider);
+    await scheduler.scheduleRestTimer(
+      sessionId: session.clientSessionId,
+      exerciseId: exerciseId,
+      setNumber: setNumber,
+      endsAtMs: endsAtMs,
+    );
+    await scheduler.scheduleRestCountdownAlert(
+      sessionId: session.clientSessionId,
+      exerciseId: exerciseId,
+      setNumber: setNumber,
+      endsAtMs: endsAtMs,
+      body: '$exerciseName · serie $setNumber',
+    );
   }
 
   Future<void> adjustRest(
@@ -608,14 +722,13 @@ class WorkoutController extends AsyncNotifier<ActiveSession?> {
     await _save(updatedSession);
 
     if (set.completed) {
-      await ref
-          .read(notificationSchedulerProvider)
-          .scheduleRestTimer(
-            sessionId: session.clientSessionId,
-            exerciseId: exerciseId,
-            setNumber: setNumber,
-            endsAtMs: endsAtMs,
-          );
+      await _scheduleRestNotifications(
+        session: session,
+        exerciseId: exerciseId,
+        exerciseName: exercise.name,
+        setNumber: setNumber,
+        endsAtMs: endsAtMs,
+      );
     }
   }
 

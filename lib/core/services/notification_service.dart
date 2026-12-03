@@ -292,7 +292,7 @@ class LocalNotificationScheduler implements NotificationScheduler {
       payload: 'rest_timer',
       details: NotificationDetails(
         android: AndroidNotificationDetails(
-          'rest_countdown_alert_v2',
+          'rest_countdown_alert_v3',
           'Avisos de descanso',
           channelDescription: 'Avisos 3-2-1 antes de terminar el descanso',
           importance: Importance.high,
@@ -315,6 +315,7 @@ class LocalNotificationScheduler implements NotificationScheduler {
           timeoutAfter: 4000,
           visibility: NotificationVisibility.public,
           category: AndroidNotificationCategory.alarm,
+          audioAttributesUsage: AudioAttributesUsage.alarm,
         ),
         iOS: const DarwinNotificationDetails(
           presentAlert: true,
@@ -351,18 +352,25 @@ class LocalNotificationScheduler implements NotificationScheduler {
       body: 'Es hora de la siguiente serie.',
       scheduledAtMs: endsAtMs,
       payload: 'rest_timer',
-      details: const NotificationDetails(
+      details: NotificationDetails(
         android: AndroidNotificationDetails(
-          'rest_timer',
+          // Un canal nuevo es obligatorio: Android no permite cambiar el
+          // sonido de un canal que ya existe en el dispositivo.
+          'rest_timer_bell_v1',
           'Descanso',
-          channelDescription: 'Aviso al terminar el descanso de una serie',
+          channelDescription: 'Campana al terminar el descanso de una serie',
           importance: Importance.high,
           priority: Priority.high,
+          sound: const RawResourceAndroidNotificationSound('boxing_bell'),
           playSound: true,
           enableVibration: true,
+          vibrationPattern: Int64List.fromList(<int>[0, 250, 150, 250]),
+          timeoutAfter: 30000,
           visibility: NotificationVisibility.public,
+          category: AndroidNotificationCategory.alarm,
+          audioAttributesUsage: AudioAttributesUsage.alarm,
         ),
-        iOS: DarwinNotificationDetails(
+        iOS: const DarwinNotificationDetails(
           presentAlert: true,
           presentBadge: true,
           presentSound: true,

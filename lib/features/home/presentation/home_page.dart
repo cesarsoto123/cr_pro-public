@@ -288,15 +288,16 @@ class _ResumeCard extends ConsumerStatefulWidget {
 
 class _ResumeCardState extends ConsumerState<_ResumeCard> {
   Timer? _timer;
-  late int _elapsedSeconds;
-  bool _bright = false;
+  late final ValueNotifier<int> _elapsedSeconds;
+  late final ValueNotifier<bool> _bright;
 
   bool _tickerEnabled = true;
 
   @override
   void initState() {
     super.initState();
-    _elapsedSeconds = _elapsedFor(widget.session);
+    _elapsedSeconds = ValueNotifier<int>(_elapsedFor(widget.session));
+    _bright = ValueNotifier<bool>(false);
   }
 
   @override
@@ -321,12 +322,10 @@ class _ResumeCardState extends ConsumerState<_ResumeCard> {
       if (!mounted) {
         return;
       }
-      setState(() {
-        // Recompute from startedAtMs instead of accumulating ticks, so
-        // background throttling never desynchronizes the clock.
-        _elapsedSeconds = _elapsedFor(widget.session);
-        _bright = !_bright;
-      });
+      // Recompute from startedAtMs instead of accumulating ticks, so
+      // background throttling never desynchronizes the clock.
+      _elapsedSeconds.value = _elapsedFor(widget.session);
+      _bright.value = !_bright.value;
     });
   }
 
@@ -336,13 +335,15 @@ class _ResumeCardState extends ConsumerState<_ResumeCard> {
     final oldSession = oldWidget.session;
     if (oldSession.clientSessionId != widget.session.clientSessionId ||
         oldSession.startedAtMs != widget.session.startedAtMs) {
-      _elapsedSeconds = _elapsedFor(widget.session);
+      _elapsedSeconds.value = _elapsedFor(widget.session);
     }
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    _elapsedSeconds.dispose();
+    _bright.dispose();
     super.dispose();
   }
 
@@ -388,7 +389,15 @@ class _ResumeCardState extends ConsumerState<_ResumeCard> {
                       ),
                     ),
                     const SizedBox(width: AppSpacing.xs),
-                    _LiveDot(bright: _bright, animate: !disableAnimations),
+                    RepaintBoundary(
+                      child: ValueListenableBuilder<bool>(
+                        valueListenable: _bright,
+                        builder: (context, bright, _) => _LiveDot(
+                          bright: bright,
+                          animate: !disableAnimations,
+                        ),
+                      ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 2),
@@ -401,11 +410,14 @@ class _ResumeCardState extends ConsumerState<_ResumeCard> {
                   ),
                 ),
                 const SizedBox(height: 2),
-                Text(
-                  '${formatElapsedClock(_elapsedSeconds)} · en curso',
-                  style: AppTypography.caption.copyWith(
-                    color: AppColors.textSecondary,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                ValueListenableBuilder<int>(
+                  valueListenable: _elapsedSeconds,
+                  builder: (context, elapsedSeconds, _) => Text(
+                    '${formatElapsedClock(elapsedSeconds)} · en curso',
+                    style: AppTypography.caption.copyWith(
+                      color: AppColors.textSecondary,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ),
               ],

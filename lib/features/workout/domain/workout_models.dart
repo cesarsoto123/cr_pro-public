@@ -125,12 +125,13 @@ class ActiveExercise {
   final List<ActiveSet> sets;
 
   ActiveExercise copyWith({
+    String? exerciseId,
     String? name,
     int? sortOrder,
     List<ActiveSet>? sets,
   }) {
     return ActiveExercise(
-      exerciseId: exerciseId,
+      exerciseId: exerciseId ?? this.exerciseId,
       name: name ?? this.name,
       sortOrder: sortOrder ?? this.sortOrder,
       sets: sets ?? this.sets,

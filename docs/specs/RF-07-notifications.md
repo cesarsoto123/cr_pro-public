@@ -43,7 +43,8 @@ Avisar al usuario con sonido y vibración cuando termina el descanso, aunque la 
 
 - Plugin: `flutter_local_notifications` (versión a fijar en Fase 0).
 - Canales Android:
-  - `rest_timer` (importancia alta, sonido, vibración).
+  - `rest_timer_bell_v1` (importancia alta, campana de boxeo, vibración).
+  - `rest_countdown_alert_v3` (aviso 3-2-1 con campana y tres pulsos).
   - `rest_timer_silent` (opcional, para futuras preferencias).
 - Payload: `{"type":"rest_timer","sessionId":"...","exerciseId":"...","setNumber":1}`.
 - ID: entero determinista de 32 bits derivado de `sessionId/exerciseId/setNumber`.
@@ -53,7 +54,7 @@ Avisar al usuario con sonido y vibración cuando termina el descanso, aunque la 
 ## 6. Criterios de aceptación
 
 - **Dado que** el usuario concede permisos y completa una serie, **cuando** termina el descanso con la pantalla bloqueada, **entonces** recibe una notificación con sonido y vibración.
-- **Dado que** el usuario está en la app al terminar el descanso, **cuando** llega a cero, **entonces** ve el estado “Descanso completado” y no una notificación duplicada innecesaria.
+- **Dado que** el usuario está en la app durante el descanso, **cuando** llega a cero, **entonces** recibe la campana de boxeo y la UI muestra el estado correcto.
 - **Dado que** el usuario desmarca la serie, **cuando** se cancela el descanso, **entonces** la notificación no se entrega.
 - **Dado que** el usuario ajusta +30 s, **cuando** se reprograma, **entonces** la notificación se entrega a la nueva hora.
 - **Dado que** el permiso está denegado, **cuando** el descanso termina en background, **entonces** al volver al foreground se muestra el fallback in-app.
@@ -110,9 +111,10 @@ Los bloques 2 y 3 amplían este requisito:
   actualiza la tarjeta.
 - Durante el descanso se muestra una tarjeta con cuenta regresiva.
 - Tres segundos antes del final se emite un aviso único con una campana de tres
-  tonos y un patrón de tres vibraciones (3-2-1); al llegar a cero se entrega
-  “Descanso completado”.
-- Los 3-2-1 solo se programan cuando la app no está en primer plano.
+  tonos y un patrón de tres vibraciones (3-2-1), con la app abierta o bloqueada;
+  al llegar a cero suena una campana de boxeo en “Descanso completado”.
+- Los recursos de audio se protegen con `android/app/src/main/res/raw/keep.xml`
+  para que el resource shrinker del build de release no los elimine.
 - La sesión activa se comparte con `IsolatedHive` para que la app y el isolate de
   la notificación no bloqueen la caja Hive.
 - Android requiere `ActionBroadcastReceiver` en el manifest para entregar la
