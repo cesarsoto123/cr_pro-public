@@ -113,6 +113,24 @@ void main() {
     expect(find.text('Descanso completado'), findsNothing);
   });
 
+  testWidgets('avisa si las notificaciones están desactivadas', (tester) async {
+    await _pumpWorkout(
+      tester,
+      session: _session(
+        exercises: [
+          _exercise(sets: const [ActiveSet(setNumber: 1, reps: 10)]),
+        ],
+      ),
+      notificationPermission: false,
+    );
+
+    expect(
+      find.byKey(const Key('notification_permission_notice')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Activa las notificaciones'), findsOneWidget);
+  });
+
   testWidgets('solo muestra el descanso futuro más reciente', (tester) async {
     final now = DateTime.now().millisecondsSinceEpoch;
     final environment = await _pumpWorkout(
@@ -989,6 +1007,15 @@ void main() {
   });
 }
 
+class _PermissionNotifier extends NotificationPermissionController {
+  _PermissionNotifier(this.value);
+
+  final bool? value;
+
+  @override
+  bool? build() => value;
+}
+
 class _WorkoutEnvironment {
   _WorkoutEnvironment({
     required this.sessions,
@@ -1016,6 +1043,7 @@ Future<_WorkoutEnvironment> _pumpWorkout(
   FakeRoutineRepository? routineRepository,
   _FakeHomeInsightsCache? cache,
   _FakeHomeRepository? homeRepository,
+  bool? notificationPermission,
 }) async {
   final sessions = FakeActiveSessionRepository()..session = session;
   final scheduler = FakeNotificationScheduler();
@@ -1071,6 +1099,10 @@ Future<_WorkoutEnvironment> _pumpWorkout(
         homeInsightsCacheProvider.overrideWithValue(homeCache),
         if (homeRepository != null)
           homeRepositoryProvider.overrideWithValue(homeRepository),
+        if (notificationPermission != null)
+          notificationPermissionProvider.overrideWith(
+            () => _PermissionNotifier(notificationPermission),
+          ),
       ],
       child: MaterialApp.router(theme: AppTheme.dark, routerConfig: router),
     ),

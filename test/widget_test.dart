@@ -540,6 +540,38 @@ void main() {
 
     expect(find.text('No hay una sesión activa.'), findsOneWidget);
   });
+
+  testWidgets('un admin también abre el entrenamiento desde una notificación', (
+    tester,
+  ) async {
+    final repository = FakeAuthRepository(profile: _adminProfile);
+    addTearDown(repository.dispose);
+    final sessions = FakeActiveSessionRepository();
+    final scheduler = FakeNotificationScheduler();
+    final routines = FakeRoutineRepository();
+
+    final container = ProviderContainer(
+      overrides: [
+        authRepositoryProvider.overrideWithValue(repository),
+        activeSessionRepositoryProvider.overrideWithValue(sessions),
+        notificationSchedulerProvider.overrideWithValue(scheduler),
+        routineRepositoryProvider.overrideWithValue(routines),
+        homeRepositoryProvider.overrideWithValue(FakeHomeRepository()),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(container: container, child: const CrProApp()),
+    );
+    await tester.pumpAndSettle();
+    await _submitLogin(tester);
+
+    container.read(notificationTapProvider.notifier).setPayload('rest_timer');
+    await tester.pumpAndSettle();
+
+    expect(find.text('No hay una sesión activa.'), findsOneWidget);
+  });
 }
 
 class _BlockingSaveRepository extends FakeActiveSessionRepository {

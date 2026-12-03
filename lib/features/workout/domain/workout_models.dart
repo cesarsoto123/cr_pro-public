@@ -170,10 +170,11 @@ class ActiveSession {
     this.routineId,
     this.userId,
     required this.startedAtMs,
+    this.updatedAtMs,
     required this.exercises,
   });
 
-  static const int schemaVersion = 1;
+  static const int schemaVersion = 2;
 
   final String clientSessionId;
   final String title;
@@ -182,11 +183,16 @@ class ActiveSession {
   /// Owner of the workout, used to avoid resuming it for another account.
   final String? userId;
   final int startedAtMs;
+
+  /// Last local write. Used to reconcile the UI with writes made by the
+  /// notification action isolate.
+  final int? updatedAtMs;
   final List<ActiveExercise> exercises;
 
   ActiveSession copyWith({
     String? title,
     String? userId,
+    int? updatedAtMs,
     List<ActiveExercise>? exercises,
   }) {
     return ActiveSession(
@@ -195,6 +201,7 @@ class ActiveSession {
       routineId: routineId,
       userId: userId ?? this.userId,
       startedAtMs: startedAtMs,
+      updatedAtMs: updatedAtMs ?? this.updatedAtMs,
       exercises: exercises ?? this.exercises,
     );
   }
@@ -209,6 +216,7 @@ class ActiveSession {
     'routineId': routineId,
     'userId': userId,
     'startedAtMs': startedAtMs,
+    'updatedAtMs': updatedAtMs,
     'exercises': exercises.map((exercise) => exercise.toMap()).toList(),
   };
 
@@ -230,6 +238,7 @@ class ActiveSession {
       routineId: map['routineId'] as String?,
       userId: map['userId'] as String?,
       startedAtMs: (map['startedAtMs'] as num?)?.toInt() ?? 0,
+      updatedAtMs: (map['updatedAtMs'] as num?)?.toInt(),
       exercises: exercises,
     );
   }

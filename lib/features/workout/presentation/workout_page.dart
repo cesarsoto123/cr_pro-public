@@ -19,8 +19,10 @@ import '../../home/data/home_providers.dart';
 import '../../home/presentation/home_controller.dart';
 import '../../routines/data/routine_providers.dart';
 import '../../routines/domain/routine_template.dart';
+import '../data/workout_providers.dart';
 import '../domain/finish_models.dart';
 import '../domain/workout_models.dart';
+import '../domain/workout_progress.dart';
 import '../domain/workout_timer.dart';
 import 'widgets/finish_summary_sheet.dart';
 import 'widgets/workout_exercise_card.dart';
@@ -96,25 +98,11 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
     ActiveSession session,
     int nowMs,
   ) {
-    ({String exerciseId, ActiveSet set})? best;
-    var bestScore = -1;
-
-    for (final exercise in session.exercises) {
-      for (final set in exercise.sets) {
-        final endsAt = set.restEndsAtMs;
-        if (endsAt == null || endsAt <= nowMs) {
-          continue;
-        }
-
-        final score = set.completedAtMs ?? endsAt;
-        if (score >= bestScore) {
-          bestScore = score;
-          best = (exerciseId: exercise.exerciseId, set: set);
-        }
-      }
+    final rest = activeRestAt(session, nowMs);
+    if (rest == null) {
+      return null;
     }
-
-    return best;
+    return (exerciseId: rest.exercise.exerciseId, set: rest.set);
   }
 
   Future<void> _confirmDiscard(ActiveSession session) async {
@@ -672,67 +660,82 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
     int nowMs,
     ({String exerciseId, ActiveSet set})? activeRest,
   ) {
-    return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.xs,
-        AppSpacing.md,
-        24,
-      ),
-      itemCount: session.exercises.isEmpty ? 2 : session.exercises.length + 1,
-      itemBuilder: (context, index) {
-        if (session.exercises.isEmpty) {
-          if (index == 0) {
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
-              child: Text(
-                'Agrega un ejercicio para comenzar.',
-                textAlign: TextAlign.center,
-                style: AppTypography.body.copyWith(
-                  color: AppColors.textSecondary,
+    final permission = ref.watch(notificationPermissionProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (permission == false) const _NotificationPermissionNotice(),
+        Expanded(
+          child: ListView.builder(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              AppSpacing.xs,
+              AppSpacing.md,
+              24,
+            ),
+            itemCount: session.exercises.isEmpty
+                ? 2
+                : session.exercises.length + 1,
+            itemBuilder: (context, index) {
+              if (session.exercises.isEmpty) {
+                if (index == 0) {
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpacing.lg,
+                    ),
+                    child: Text(
+                      'Agrega un ejercicio para comenzar.',
+                      textAlign: TextAlign.center,
+                      style: AppTypography.body.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  );
+                }
+                return _buildAddExerciseButton();
+              }
+
+              if (index == session.exercises.length) {
+                return _buildAddExerciseButton();
+              }
+
+              final exercise = session.exercises[index];
+              return Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                child: WorkoutExerciseCard(
+                  key: ValueKey(exercise.exerciseId),
+                  exercise: exercise,
+                  unit: unit,
+                  nowMs: nowMs,
+                  onNameLongPress: _enterReorder,
+                  onAddSet: () => ref
+                      .read(workoutProvider.notifier)
+                      .addSet(exercise.exerciseId),
+                  onUpdate: (set) => ref
+                      .read(workoutProvider.notifier)
+                      .updateSet(exercise.exerciseId, set.setNumber, set),
+                  onToggle: (setNumber, completed) => ref
+                      .read(workoutProvider.notifier)
+                      .toggleSet(exercise.exerciseId, setNumber, completed),
+                  onDeleteSet: (clientSetId) => ref
+                      .read(workoutProvider.notifier)
+                      .removeSet(exercise.exerciseId, clientSetId),
+                  onAdjustRest: (setNumber, delta) => ref
+                      .read(workoutProvider.notifier)
+                      .adjustRest(exercise.exerciseId, setNumber, delta),
+                  onSkipRest: (setNumber) => ref
+                      .read(workoutProvider.notifier)
+                      .skipRest(exercise.exerciseId, setNumber),
+                  activeRestSetNumber:
+                      activeRest?.exerciseId == exercise.exerciseId
+                      ? activeRest!.set.setNumber
+                      : null,
                 ),
-              ),
-            );
-          }
-          return _buildAddExerciseButton();
-        }
-
-        if (index == session.exercises.length) {
-          return _buildAddExerciseButton();
-        }
-
-        final exercise = session.exercises[index];
-        return Padding(
-          padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-          child: WorkoutExerciseCard(
-            key: ValueKey(exercise.exerciseId),
-            exercise: exercise,
-            unit: unit,
-            nowMs: nowMs,
-            onNameLongPress: _enterReorder,
-            onAddSet: () =>
-                ref.read(workoutProvider.notifier).addSet(exercise.exerciseId),
-            onUpdate: (set) => ref
-                .read(workoutProvider.notifier)
-                .updateSet(exercise.exerciseId, set.setNumber, set),
-            onToggle: (setNumber, completed) => ref
-                .read(workoutProvider.notifier)
-                .toggleSet(exercise.exerciseId, setNumber, completed),
-            onDeleteSet: (clientSetId) => ref
-                .read(workoutProvider.notifier)
-                .removeSet(exercise.exerciseId, clientSetId),
-            onAdjustRest: (setNumber, delta) => ref
-                .read(workoutProvider.notifier)
-                .adjustRest(exercise.exerciseId, setNumber, delta),
-            onSkipRest: (setNumber) => ref
-                .read(workoutProvider.notifier)
-                .skipRest(exercise.exerciseId, setNumber),
-            activeRestSetNumber: activeRest?.exerciseId == exercise.exerciseId
-                ? activeRest!.set.setNumber
-                : null,
+              );
+            },
           ),
-        );
-      },
+        ),
+      ],
     );
   }
 
@@ -835,6 +838,51 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
         body: _reordering
             ? _buildReorderBody(session)
             : _buildNormalBody(session, unit, nowMs, activeRest),
+      ),
+    );
+  }
+}
+
+class _NotificationPermissionNotice extends StatelessWidget {
+  const _NotificationPermissionNotice();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const Key('notification_permission_notice'),
+      margin: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.xs,
+        AppSpacing.md,
+        0,
+      ),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm,
+        vertical: AppSpacing.xs,
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceHigh.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(AppRadii.control),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.notifications_off_outlined,
+            size: 18,
+            color: AppColors.textSecondary,
+          ),
+          const SizedBox(width: AppSpacing.xs),
+          Expanded(
+            child: Text(
+              'Activa las notificaciones para ver el entrenamiento en '
+              'pantalla bloqueada.',
+              style: AppTypography.caption.copyWith(
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

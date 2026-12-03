@@ -1,22 +1,40 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_ce/hive.dart';
 
+import '../../../core/data/active_session_hive.dart';
 import '../../../core/data/supabase_client_provider.dart';
 import '../../../core/result/result.dart';
 import '../domain/workout_models.dart';
 import '../domain/workout_repository.dart';
+import '../domain/workout_runtime_store.dart';
 import 'ghost_cache.dart';
-import 'hive_active_session_repository.dart';
+import 'isolated_hive_active_session_repository.dart';
+import 'isolated_hive_workout_runtime_store.dart';
 import 'supabase_ghost_repository.dart';
 
 final activeSessionRepositoryProvider = Provider<ActiveSessionRepository>((
   ref,
 ) {
-  final box = Hive.isBoxOpen('active_session_v1')
-      ? Hive.box<dynamic>('active_session_v1')
-      : null;
-  return HiveActiveSessionRepository(box);
+  return IsolatedHiveActiveSessionRepository(ActiveSessionHive.box);
 });
+
+final workoutRuntimeStoreProvider = Provider<WorkoutRuntimeStore>((ref) {
+  return IsolatedHiveWorkoutRuntimeStore(ActiveSessionHive.box);
+});
+
+class NotificationPermissionController extends Notifier<bool?> {
+  @override
+  bool? build() => null;
+
+  void set(bool value) {
+    state = value;
+  }
+}
+
+final notificationPermissionProvider =
+    NotifierProvider<NotificationPermissionController, bool?>(
+      NotificationPermissionController.new,
+    );
 
 final ghostCacheProvider = Provider<GhostCache>((ref) {
   final box = Hive.isBoxOpen('ghost_cache')

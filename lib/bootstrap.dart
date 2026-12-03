@@ -6,7 +6,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'app/app.dart';
 import 'app/config_error_app.dart';
 import 'core/config/app_config.dart';
+import 'core/data/active_session_hive.dart';
 import 'core/services/notification_providers.dart';
+import 'features/workout/data/workout_notification_background.dart';
 
 Future<void> bootstrap() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -18,8 +20,8 @@ Future<void> bootstrap() async {
 
   try {
     await Hive.initFlutter();
+    await ActiveSessionHive.init();
     await Hive.openBox<dynamic>('catalog_cache');
-    await Hive.openBox<dynamic>('active_session_v1');
     await Hive.openBox<dynamic>('ghost_cache');
     await Hive.openBox<dynamic>('home_insights_cache');
   } catch (_) {
@@ -36,7 +38,13 @@ Future<void> bootstrap() async {
     return;
   }
 
-  final container = ProviderContainer();
+  final container = ProviderContainer(
+    overrides: [
+      notificationBackgroundHandlerProvider.overrideWithValue(
+        workoutNotificationBackgroundHandler,
+      ),
+    ],
+  );
   try {
     await container.read(notificationSchedulerProvider).initialize();
   } catch (_) {

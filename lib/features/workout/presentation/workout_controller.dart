@@ -13,6 +13,7 @@ import '../data/finish_providers.dart';
 import '../data/workout_providers.dart';
 import '../domain/finish_models.dart';
 import '../domain/workout_models.dart';
+import '../domain/workout_progress.dart';
 
 class WorkoutController extends AsyncNotifier<ActiveSession?> {
   static const Uuid _uuid = Uuid();
@@ -157,7 +158,8 @@ class WorkoutController extends AsyncNotifier<ActiveSession?> {
 
       final scheduler = ref.read(notificationSchedulerProvider);
       await scheduler.initialize();
-      await scheduler.requestPermission();
+      final granted = await scheduler.requestPermission();
+      ref.read(notificationPermissionProvider.notifier).set(granted);
       await _save(session);
       return true;
     } finally {
@@ -485,97 +487,71 @@ class WorkoutController extends AsyncNotifier<ActiveSession?> {
       return;
     }
 
-    final targetExists = session.exercises.any(
-      (exercise) =>
-          exercise.exerciseId == exerciseId &&
-          exercise.sets.any((set) => set.setNumber == setNumber),
-    );
-    if (!targetExists) {
-      return;
-    }
-
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final previousRests = <({String exerciseId, int setNumber})>[];
-    int? targetRestEndsAtMs;
-    final exercises = <ActiveExercise>[];
-
-    for (final exercise in session.exercises) {
-      final isTargetExercise = exercise.exerciseId == exerciseId;
-      final sets = <ActiveSet>[];
-      int? targetIndex;
-      for (var index = 0; index < exercise.sets.length; index++) {
-        final set = exercise.sets[index];
-        final isTarget = isTargetExercise && set.setNumber == setNumber;
-
-        if (isTarget) {
-          final updated = set.copyWith(
-            completed: completed,
-            completedAtMs: completed ? now : null,
-            restEndsAtMs: completed ? now + set.restSeconds * 1000 : null,
-          );
-          targetRestEndsAtMs = updated.restEndsAtMs;
-          targetIndex = index;
-          sets.add(updated);
-          continue;
-        }
-
-        if (completed && set.restEndsAtMs != null) {
-          previousRests.add((
-            exerciseId: exercise.exerciseId,
-            setNumber: set.setNumber,
-          ));
-          sets.add(set.copyWith(restEndsAtMs: null));
-        } else {
-          sets.add(set);
-        }
-      }
-
-      // Auto-advance: the next set inherits the completed values only when it
-      // has no planned targets of its own.
-      if (isTargetExercise &&
-          completed &&
-          targetIndex != null &&
-          targetIndex + 1 < sets.length) {
-        final next = sets[targetIndex + 1];
-        if (next.weightKg == null && next.reps == null) {
-          final source = sets[targetIndex];
-          sets[targetIndex + 1] = next.copyWith(
-            weightKg: source.weightKg,
-            reps: source.reps,
-            rir: source.rir,
-          );
-        }
-      }
-
-      exercises.add(exercise.copyWith(sets: sets));
-    }
-
-    final updatedSession = session.copyWith(exercises: exercises);
-    await _save(updatedSession);
-
-    final scheduler = ref.read(notificationSchedulerProvider);
-    for (final rest in previousRests) {
-      await scheduler.cancelRestTimer(
-        sessionId: session.clientSessionId,
-        exerciseId: rest.exerciseId,
-        setNumber: rest.setNumber,
+    if (completed) {
+      final result = completeWorkoutSet(
+        session: session,
+        exerciseId: exerciseId,
+        setNumber: setNumber,
+        nowMs: DateTime.now().millisecondsSinceEpoch,
       );
-    }
+      if (result == null) {
+        return;
+      }
 
-    if (completed && targetRestEndsAtMs != null) {
+      await _save(result.session);
+
+      final scheduler = ref.read(notificationSchedulerProvider);
+      for (final rest in result.previousRests) {
+        await scheduler.cancelRestTimer(
+          sessionId: session.clientSessionId,
+          exerciseId: rest.exerciseId,
+          setNumber: rest.setNumber,
+        );
+      }
       await scheduler.scheduleRestTimer(
         sessionId: session.clientSessionId,
         exerciseId: exerciseId,
         setNumber: setNumber,
-        endsAtMs: targetRestEndsAtMs,
+        endsAtMs: result.restEndsAtMs,
       );
-    } else {
-      await scheduler.cancelRestTimer(
-        sessionId: session.clientSessionId,
-        exerciseId: exerciseId,
-        setNumber: setNumber,
-      );
+      return;
     }
+
+    final exercises = [...session.exercises];
+    final exerciseIndex = exercises.indexWhere(
+      (exercise) => exercise.exerciseId == exerciseId,
+    );
+    if (exerciseIndex == -1) {
+      return;
+    }
+
+    final exercise = exercises[exerciseIndex];
+    final sets = [...exercise.sets];
+    final setIndex = sets.indexWhere((set) => set.setNumber == setNumber);
+    if (setIndex == -1) {
+      return;
+    }
+
+    final target = sets[setIndex];
+    if (!target.completed) {
+      return;
+    }
+
+    sets[setIndex] = target.copyWith(
+      completed: false,
+      completedAtMs: null,
+      restEndsAtMs: null,
+    );
+    exercises[exerciseIndex] = exercise.copyWith(sets: sets);
+
+    await _save(session.copyWith(exercises: exercises));
+    await ref
+        .read(notificationSchedulerProvider)
+        .cancelRestTimer(
+          sessionId: session.clientSessionId,
+          exerciseId: exerciseId,
+          setNumber: setNumber,
+        );
   }
 
   Future<void> cancelRestNotification(String exerciseId, int setNumber) async {
@@ -714,6 +690,9 @@ class WorkoutController extends AsyncNotifier<ActiveSession?> {
         );
 
     if (result is Ok<FinishResult>) {
+      await ref
+          .read(workoutRuntimeStoreProvider)
+          .markClosed(session.clientSessionId);
       await ref.read(activeSessionRepositoryProvider).clear();
       await ref.read(notificationSchedulerProvider).cancelAll();
       ref.invalidate(ghostProvider);
@@ -728,14 +707,46 @@ class WorkoutController extends AsyncNotifier<ActiveSession?> {
   }
 
   Future<void> discard() async {
+    final session = state.value;
+    if (session != null) {
+      await ref
+          .read(workoutRuntimeStoreProvider)
+          .markClosed(session.clientSessionId);
+    }
     await ref.read(activeSessionRepositoryProvider).clear();
     await ref.read(notificationSchedulerProvider).cancelAll();
     state = const AsyncData(null);
   }
 
+  Future<void> reloadFromStorage() async {
+    final loaded = await ref.read(activeSessionRepositoryProvider).load();
+    if (!ref.mounted) {
+      return;
+    }
+
+    final current = state.value;
+    if (loaded == null) {
+      if (current != null) {
+        state = const AsyncData(null);
+      }
+      return;
+    }
+
+    final currentStamp = current?.updatedAtMs ?? 0;
+    final loadedStamp = loaded.updatedAtMs ?? 0;
+    if (current == null ||
+        loaded.clientSessionId != current.clientSessionId ||
+        loadedStamp > currentStamp) {
+      state = AsyncData(loaded);
+    }
+  }
+
   Future<void> _save(ActiveSession session) async {
-    state = AsyncData(session);
-    await ref.read(activeSessionRepositoryProvider).save(session);
+    final stamped = session.copyWith(
+      updatedAtMs: DateTime.now().millisecondsSinceEpoch,
+    );
+    state = AsyncData(stamped);
+    await ref.read(activeSessionRepositoryProvider).save(stamped);
   }
 }
 

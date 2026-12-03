@@ -22,10 +22,14 @@ final notificationTapProvider =
       NotificationTapController.new,
     );
 
+final notificationBackgroundHandlerProvider =
+    Provider<BackgroundNotificationHandler?>((ref) => null);
+
 final notificationSchedulerProvider = Provider<NotificationScheduler>((ref) {
   return LocalNotificationScheduler(
     onNotificationTap: (payload) {
       ref.read(notificationTapProvider.notifier).setPayload(payload);
     },
+    onBackgroundAction: ref.watch(notificationBackgroundHandlerProvider),
   );
 });

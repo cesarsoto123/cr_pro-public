@@ -6,6 +6,7 @@ import '../core/services/notification_providers.dart';
 import '../features/auth/domain/session_state.dart';
 import '../features/auth/domain/user_role.dart';
 import '../features/auth/presentation/session_controller.dart';
+import '../features/workout/data/workout_notification_providers.dart';
 import 'router.dart';
 import 'session_cleanup.dart';
 import 'theme.dart';
@@ -42,7 +43,7 @@ class _CrProAppState extends ConsumerState<CrProApp> {
     }
 
     ref.read(notificationTapProvider.notifier).clear();
-    if (session.role != UserRole.client) {
+    if (session.role != UserRole.client && session.role != UserRole.admin) {
       return;
     }
 
@@ -52,6 +53,7 @@ class _CrProAppState extends ConsumerState<CrProApp> {
   @override
   Widget build(BuildContext context) {
     final router = ref.watch(routerProvider);
+    ref.watch(workoutNotificationCoordinatorProvider);
 
     ref.listen<String?>(notificationTapProvider, (_, next) {
       if (next != null) {

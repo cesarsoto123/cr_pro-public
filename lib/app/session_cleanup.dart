@@ -39,6 +39,9 @@ Future<void> enforceActiveSessionOwner(WidgetRef ref, String? userId) async {
       // resurrect the session for the next account. A transient loss keeps it.
       if (ref.read(sessionProvider).explicitSignOut) {
         try {
+          await ref
+              .read(workoutRuntimeStoreProvider)
+              .markClosed(session.clientSessionId);
           await repository.clear();
         } catch (_) {
           // Best effort.
@@ -62,6 +65,9 @@ Future<void> enforceActiveSessionOwner(WidgetRef ref, String? userId) async {
   }
 
   try {
+    await ref
+        .read(workoutRuntimeStoreProvider)
+        .markClosed(session.clientSessionId);
     await repository.clear();
   } catch (_) {
     // Best effort; the provider invalidation hides it anyway.
@@ -82,6 +88,16 @@ Future<void> clearUserScopedState(
   bool clearActiveSession = true,
 }) async {
   if (clearActiveSession) {
+    try {
+      final session = await ref.read(activeSessionRepositoryProvider).load();
+      if (session != null) {
+        await ref
+            .read(workoutRuntimeStoreProvider)
+            .markClosed(session.clientSessionId);
+      }
+    } catch (_) {
+      // Best effort: the UI is already leaving the authenticated area.
+    }
     try {
       await ref.read(activeSessionRepositoryProvider).clear();
     } catch (_) {

@@ -23,10 +23,12 @@ import 'fake_active_session_repository.dart';
 import 'fake_finish_repository.dart';
 import 'fake_ghost_repository.dart';
 import 'fake_notification_scheduler.dart';
+import 'fake_workout_runtime_store.dart';
 
 void main() {
   late FakeActiveSessionRepository sessions;
   late FakeNotificationScheduler scheduler;
+  late FakeWorkoutRuntimeStore runtime;
   late FakeGhostRepository ghosts;
   late FakeFinishRepository finish;
   late FakeHistoryRepository history;
@@ -37,6 +39,7 @@ void main() {
     auth = FakeAuthRepository(initialUserId: 'user-1');
     sessions = FakeActiveSessionRepository();
     scheduler = FakeNotificationScheduler();
+    runtime = FakeWorkoutRuntimeStore();
     ghosts = FakeGhostRepository(
       ghosts: const [GhostSet(setNumber: 1, weightKg: 60, reps: 10, rir: 2)],
     );
@@ -46,6 +49,7 @@ void main() {
     container = ProviderContainer(
       overrides: [
         activeSessionRepositoryProvider.overrideWithValue(sessions),
+        workoutRuntimeStoreProvider.overrideWithValue(runtime),
         notificationSchedulerProvider.overrideWithValue(scheduler),
         ghostRepositoryProvider.overrideWithValue(ghosts),
         finishRepositoryProvider.overrideWithValue(finish),
@@ -85,6 +89,56 @@ void main() {
     await controller.addSet('e1');
     session = container.read(workoutProvider).value!;
     expect(session.exercises.single.sets, hasLength(2));
+  });
+
+  test('cada guardado actualiza updatedAtMs', () async {
+    await container.read(workoutProvider.future);
+    final controller = container.read(workoutProvider.notifier);
+    final before = DateTime.now().millisecondsSinceEpoch;
+
+    await controller.startFreestyle();
+
+    expect(sessions.session!.updatedAtMs, isNotNull);
+    expect(sessions.session!.updatedAtMs!, greaterThanOrEqualTo(before));
+  });
+
+  test('reloadFromStorage reemplaza un snapshot más nuevo', () async {
+    await container.read(workoutProvider.future);
+    final controller = container.read(workoutProvider.notifier);
+    await controller.startFreestyle();
+
+    final newer = sessions.session!.copyWith(
+      updatedAtMs: DateTime.now().millisecondsSinceEpoch + 10000,
+    );
+    sessions.session = newer;
+
+    await controller.reloadFromStorage();
+
+    expect(
+      container.read(workoutProvider).value!.updatedAtMs,
+      newer.updatedAtMs,
+    );
+  });
+
+  test('publica el permiso de notificaciones denegado', () async {
+    scheduler.permissionResult = false;
+    await container.read(workoutProvider.future);
+
+    await container.read(workoutProvider.notifier).startFreestyle();
+
+    expect(container.read(notificationPermissionProvider), isFalse);
+  });
+
+  test('descartar escribe la lápida y cancela notificaciones', () async {
+    await container.read(workoutProvider.future);
+    final controller = container.read(workoutProvider.notifier);
+    await controller.startFreestyle();
+    final sessionId = sessions.session!.clientSessionId;
+
+    await controller.discard();
+
+    expect(runtime.closedSessionId, sessionId);
+    expect(scheduler.cancelAllCalled, isTrue);
   });
 
   test('cada serie nueva recibe un clientSetId único', () async {
